@@ -13,7 +13,7 @@ The starter project includes:
   - Uses Gemini 3.1 Flash Live, which consumes and produces speech directly instead of transcribing to text and back, preserving tone and other verbal cues while removing a round trip of latency
   - Swap in any other [realtime model](https://docs.livekit.io/agents/models/realtime), or an STT-LLM-TTS pipeline with more than 50 models via [LiveKit Inference](https://docs.livekit.io/agents/models/inference), through the extensive plugin ecosystem
 - Eval suite based on the LiveKit Agents [testing & evaluation framework](https://docs.livekit.io/agents/start/testing/)
-- [LiveKit Turn Detector](https://docs.livekit.io/agents/logic/turns/turn-detector/), an end-of-turn model that listens to the user's audio directly, combining semantic understanding with acoustic cues for state-of-the-art accuracy across 14 languages
+- Turn detection handled by the Gemini Live API's own server-side VAD. This model is not compatible with the [LiveKit Turn Detector](https://docs.livekit.io/agents/logic/turns/turn-detector/); see the note next to `turn_handling` in [src/agent.py](src/agent.py) for the trade-off and how to get it back
 - [Background voice cancellation](https://docs.livekit.io/transport/media/noise-cancellation/)
 - Deep session insights from LiveKit [Agent Observability](https://docs.livekit.io/deploy/observability/)
 - A Dockerfile ready for [production deployment to LiveKit Cloud](https://docs.livekit.io/deploy/agents/)

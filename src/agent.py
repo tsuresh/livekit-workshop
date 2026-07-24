@@ -2,7 +2,6 @@ import logging
 import textwrap
 
 from dotenv import load_dotenv
-from google.genai import types
 from livekit.agents import (
     Agent,
     AgentServer,
@@ -10,7 +9,6 @@ from livekit.agents import (
     JobContext,
     TurnHandlingOptions,
     cli,
-    inference,
     room_io,
 )
 from livekit.plugins import ai_coustics, google
@@ -106,30 +104,24 @@ def build_session() -> AgentSession:
             # GOOGLE_API_KEY. Set `vertexai=True` instead to use a Vertex AI model such
             # as "gemini-live-2.5-flash-native-audio", which authenticates with a
             # service account via GOOGLE_APPLICATION_CREDENTIALS.
+            #
             # For the full list of voices, see
             # https://ai.google.dev/gemini-api/docs/live#change-voices
             voice="Puck",
-            # Gemini does its own VAD-based turn detection on the server. Turn it off so
-            # the LiveKit turn detector configured below drives the conversation instead.
-            realtime_input_config=types.RealtimeInputConfig(
-                automatic_activity_detection=types.AutomaticActivityDetection(
-                    disabled=True,
-                ),
-            ),
             # Note: `enable_affective_dialog` and `proactivity` are only available on the
             # 2.5 native audio models, not on this one.
         ),
-        # The LiveKit turn detector determines when the user is done speaking and the agent should respond.
-        # TurnDetector is an end-of-turn model that listens to the user's audio directly, combining
-        # semantic understanding with acoustic cues (intonation, pitch, rhythm) for state-of-the-art accuracy.
-        # It reads audio directly, so no STT is needed alongside the realtime model.
-        # AgentSession supplies the required VAD automatically.
-        # To use Gemini's built-in turn detection instead, drop both this option and the
-        # `realtime_input_config` above.
-        # See more at https://docs.livekit.io/agents/build/turns
-        turn_handling=TurnHandlingOptions(
-            turn_detection=inference.TurnDetector(),
-        ),
+        # Turn detection is left to Gemini's own server-side VAD, which is enabled by
+        # default. The LiveKit turn detector cannot be used with this model: driving turns
+        # from the client requires `generate_reply()`, which 3.1 rejects, leaving the agent
+        # unable to answer. Switching to a 2.5 native audio model would allow
+        # `turn_detection=inference.TurnDetector()` here, together with a
+        # `realtime_input_config` that disables Gemini's automatic_activity_detection.
+        # See https://docs.livekit.io/agents/models/realtime/plugins/gemini/#turn-detection
+        #
+        # This is set to None rather than omitted because the session would otherwise
+        # default to a TurnDetector that this model ignores with a warning on every run.
+        turn_handling=TurnHandlingOptions(turn_detection=None),
         # Note: preemptive generation only applies to STT-LLM-TTS pipelines, so it is
         # intentionally not set here.
     )

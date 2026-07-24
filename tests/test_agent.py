@@ -34,8 +34,10 @@ def test_uses_gemini_live_native_audio(monkeypatch: pytest.MonkeyPatch) -> None:
     assert session.stt is None
     assert session.tts is None
 
-    # Gemini's server-side turn detection is off so the LiveKit turn detector drives turns.
-    assert session.llm.capabilities.turn_detection is False
+    # Turns must be driven by Gemini's server-side detection. Driving them from the
+    # client calls generate_reply(), which this model rejects, so the agent never replies.
+    assert session.llm.capabilities.turn_detection is True
+    assert session.turn_detection is None
     assert session.llm.capabilities.audio_output is True
 
 
