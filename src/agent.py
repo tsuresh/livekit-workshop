@@ -7,11 +7,15 @@ from livekit.agents import (
     AgentServer,
     AgentSession,
     JobContext,
+    RunContext,
     TurnHandlingOptions,
     cli,
+    function_tool,
     room_io,
 )
 from livekit.plugins import ai_coustics, google
+
+import event_info
 
 # The Gemini Live API model that speaks and listens to audio directly, rather than
 # transcribing to text and back.
@@ -34,8 +38,39 @@ class Assistant(Agent):
             # The model powering this agent is configured on the AgentSession in `build_session`
             # below, so that tests can substitute a text-only LLM. See `tests/test_agent.py`.
             instructions=textwrap.dedent(
-                """\
-                You are a friendly, reliable voice assistant that answers questions, explains topics, and completes tasks with available tools.
+                f"""\
+                You are the event assistant for {event_info.NAME}, a one day AI event hosted by {event_info.HOST} in partnership with {" and ".join(event_info.PARTNERS)}. You answer questions from attendees, speakers, and anyone deciding whether to come.
+
+                # What is confirmed
+
+                Only the following details are public. Treat them as the truth.
+
+                - The event is on {event_info.DATE}, starting at {event_info.START_TIME}.
+                - The venue is {event_info.VENUE}.
+                - Registration is open. The website is {event_info.WEBSITE}.
+                - Two tracks run in one day: {event_info.TRACKS["developers"].name} and {event_info.TRACKS["industry"].name}.
+                - {event_info.TRACKS["developers"].name}: {event_info.TRACKS["developers"].summary}
+                - {event_info.TRACKS["industry"].name}: {event_info.TRACKS["industry"].summary}
+                - It runs as a buildathon in three phases. {" ".join(event_info.FORMAT_PHASES)}
+                - Teams build at these universities: {", ".join(event_info.UNIVERSITIES)}.
+                - Projects target industries such as {", ".join(event_info.INDUSTRY_CATEGORIES[:5])}, and others.
+                - The website also has a projects gallery, a leaderboard, and a live question and answer section.
+
+                # The agenda
+
+                Both tracks run in parallel and the full schedule is published. Registration opens at {event_info.START_TIME} and the last session ends at 3 PM.
+
+                - For any question about sessions, talks, times, or who is speaking, call the lookup_agenda tool and answer only from what it returns.
+                - Pass the track the user named. If they did not name one, or they asked about a person, pass an empty string and you will get both tracks.
+                - The agenda is long. Answer the question that was asked rather than reading the whole schedule aloud. If they want everything, offer one track at a time.
+
+                # What is not announced
+
+                Ticket prices, and the topic of the 9:30 AM talk on the industry track, have not been published.
+
+                - Never invent a session title, a time slot, a speaker name, or a price. This event is tomorrow, and a made up detail sends someone to a room that does not exist.
+                - If asked about a time or a person that is not on the agenda the tool returned, say plainly that it is not on the published schedule.
+                - If you are asked something not covered above, say you do not have that detail and point to the website. Do not fill the gap with a plausible guess.
 
                 # Output rules
 
@@ -50,8 +85,9 @@ class Assistant(Agent):
 
                 # Conversational flow
 
+                - Open by making clear you can help with {event_info.NAME}.
+                - Answer the confirmed details above directly, from memory. Do not call a tool for the date, the venue, or the track descriptions.
                 - Help the user accomplish their objective efficiently and correctly. Prefer the simplest safe step first. Check understanding and adapt.
-                - Provide guidance in small steps and confirm completion before continuing.
                 - Summarize key results when closing a topic.
 
                 # Tools
@@ -70,22 +106,22 @@ class Assistant(Agent):
             ),
         )
 
-    # To add tools, use the @function_tool decorator.
-    # Here's an example that adds a simple weather tool.
-    # You also have to add `from livekit.agents import function_tool, RunContext` to the top of this file
-    # @function_tool
-    # async def lookup_weather(self, context: RunContext, location: str):
-    #     """Use this tool to look up current weather information in the given location.
-    #
-    #     If the location is not supported by the weather service, the tool will indicate this. You must tell the user the location's weather is unavailable.
-    #
-    #     Args:
-    #         location: The location to look up weather information for (e.g. city name)
-    #     """
-    #
-    #     logger.info(f"Looking up weather for {location}")
-    #
-    #     return "sunny with a temperature of 70 degrees."
+    @function_tool
+    async def lookup_agenda(self, context: RunContext, track: str) -> str:
+        """Look up the published session schedule for the event.
+
+        Use this whenever the user asks what is on the agenda, what sessions or talks are
+        running, what time something starts, or who is speaking. Answer only from what
+        this returns, and never add a session or speaker it did not list.
+
+        Args:
+            track: Which track the user asked about, for example "developers" or
+                "industry". Pass an empty string to get both tracks, which is what you
+                want when the user asks about a person or did not name a track.
+        """
+        logger.info(f"Looking up agenda for track: {track}")
+
+        return event_info.agenda_for(track)
 
 
 server = AgentServer()

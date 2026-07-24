@@ -2,13 +2,17 @@
   <img src="./.github/assets/livekit-mark.png" alt="LiveKit logo" width="100" height="100">
 </a>
 
-# LiveKit Agents Starter - Python
+# Build with AI Sri Lanka 2026 — Voice Agent
 
-A complete starter project for building voice AI apps with [LiveKit Agents for Python](https://github.com/livekit/agents) and [LiveKit Cloud](https://cloud.livekit.io/).
+A voice AI assistant that answers questions about **Build with AI Sri Lanka 2026**, hosted by GDG Sri Lanka in partnership with Hatch and BuildrLabs — Saturday, July 25th 2026, from 9 AM at Hatch Works, Colombo.
 
-The starter project includes:
+Ask it when and where the event is, what the two tracks cover, what's on the agenda, or when a particular speaker is on. Built with [LiveKit Agents for Python](https://github.com/livekit/agents) and [LiveKit Cloud](https://cloud.livekit.io/).
 
-- A simple voice AI assistant, ready for extension and customization
+The project includes:
+
+- A voice assistant grounded in the real event schedule, with a `lookup_agenda` tool
+  - All event facts live in [src/event_info.py](src/event_info.py) — edit the agenda there and the prompt and tool both pick it up
+  - Tested to answer from the published schedule and to refuse to invent sessions, speakers, times, or ticket prices
 - A speech-to-speech pipeline built on the [Gemini Live API](https://docs.livekit.io/agents/models/realtime/plugins/gemini/)
   - Uses Gemini 3.1 Flash Live, which consumes and produces speech directly instead of transcribing to text and back, preserving tone and other verbal cues while removing a round trip of latency
   - Swap in any other [realtime model](https://docs.livekit.io/agents/models/realtime), or an STT-LLM-TTS pipeline with more than 50 models via [LiveKit Inference](https://docs.livekit.io/agents/models/inference), through the extensive plugin ecosystem
