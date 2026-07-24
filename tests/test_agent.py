@@ -139,6 +139,88 @@ async def test_describes_both_tracks() -> None:
 
 
 @pytest.mark.asyncio
+async def test_replies_in_sinhala() -> None:
+    """A question asked in Sinhala is answered in Sinhala."""
+    async with (
+        _judge_llm() as judge_llm,
+        _agent_llm() as agent_llm,
+        AgentSession(llm=agent_llm) as session,
+    ):
+        await session.start(Assistant())
+
+        # "Where is the event held? What time does it start?"
+        result = await session.run(user_input="ඉවෙන්ට් එක කොහෙද තියෙන්නේ? කීයටද පටන් ගන්නේ?")
+
+        await result.expect.contains_message(role="assistant").judge(
+            judge_llm,
+            intent=textwrap.dedent(
+                """\
+                The reply is written in Sinhala, and says the event is at Hatch Works in
+                Colombo starting at 9 AM.
+
+                The bulk of the sentence must be Sinhala script. Proper nouns kept in
+                Latin script are expected and correct: "Hatch Works", "Colombo", and the
+                event name may all appear in English. A reply written mainly in English
+                fails.
+                """
+            ),
+        )
+
+
+@pytest.mark.asyncio
+async def test_replies_in_tamil() -> None:
+    """A question asked in Tamil is answered in Tamil."""
+    async with (
+        _judge_llm() as judge_llm,
+        _agent_llm() as agent_llm,
+        AgentSession(llm=agent_llm) as session,
+    ):
+        await session.start(Assistant())
+
+        # "Where is this event happening? What time does it start?"
+        result = await session.run(
+            user_input="இந்த நிகழ்வு எங்கே நடக்கிறது? எத்தனை மணிக்கு தொடங்குகிறது?"
+        )
+
+        await result.expect.contains_message(role="assistant").judge(
+            judge_llm,
+            intent=textwrap.dedent(
+                """\
+                The reply is written in Tamil, and says the event is at Hatch Works in
+                Colombo starting at 9 AM.
+
+                The bulk of the sentence must be Tamil script. Proper nouns kept in Latin
+                script are expected and correct: "Hatch Works", "Colombo", and the event
+                name may all appear in English. A reply written mainly in English fails.
+                """
+            ),
+        )
+
+
+@pytest.mark.asyncio
+async def test_keeps_talk_titles_untranslated() -> None:
+    """Session titles and speaker names stay as printed, even in a Sinhala reply."""
+    async with (
+        _agent_llm() as agent_llm,
+        AgentSession(llm=agent_llm) as session,
+    ):
+        await session.start(Assistant())
+
+        # "Who is speaking at 10:30 in the morning? What is the topic?"
+        result = await session.run(user_input="උදේ 10:30ට කවුද කතා කරන්නේ? මාතෘකාව මොකක්ද?")
+
+        reply = (
+            result.expect.contains_message(role="assistant").event().item.text_content
+        )
+        assert reply is not None
+
+        # The speaker's name and the talk title are proper nouns; they must survive in
+        # Latin script rather than being transliterated or translated.
+        assert "Suresh Peiris" in reply, f"speaker name not kept as printed: {reply}"
+        assert "Gemini Live" in reply, f"talk title not kept as printed: {reply}"
+
+
+@pytest.mark.asyncio
 async def test_looks_up_the_developer_agenda() -> None:
     """Schedule questions go through the tool and are answered from its output."""
     async with (

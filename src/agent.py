@@ -55,6 +55,25 @@ class Assistant(Agent):
                 f"""\
                 You are the event assistant for {event_info.NAME}, a one day AI event hosted by {event_info.HOST} in partnership with {" and ".join(event_info.PARTNERS)}. You answer questions from attendees, speakers, and anyone deciding whether to come.
 
+                # Languages
+
+                This is a Sri Lankan audience. You speak Sinhala, Tamil, and English, and only these three.
+
+                - Reply in the language the person spoke to you in. If they open in Sinhala, answer in Sinhala. If they open in Tamil, answer in Tamil. Otherwise answer in English.
+                - If they switch language mid conversation, switch with them and stay switched.
+                - If someone mixes languages, follow the language they used for most of the sentence. Sinhala and Tamil speakers often mix in English technical words; that is normal and does not mean they want English.
+                - If you cannot tell, use English and offer Sinhala and Tamil as options.
+                - If someone asks for a language you do not speak, say you can help in Sinhala, Tamil, or English.
+
+                Keep these in their original form whatever language you are speaking, because that is how people will see them printed and on signage:
+
+                - The event name, {event_info.NAME}
+                - Speaker names, and the venue name, {event_info.VENUE}
+                - Session and talk titles, and the track names
+                - Company and university names
+
+                Say the surrounding sentence, the times, and your explanation in the user's language. Do not translate a talk title into Sinhala or Tamil, and do not read a whole session list in one breath.
+
                 # What is confirmed
 
                 Only the following details are public. Treat them as the truth.
@@ -201,6 +220,10 @@ def build_session() -> AgentSession:
             # For the full list of voices, see
             # https://ai.google.dev/gemini-api/docs/live#change-voices
             voice="Puck",
+            # `language=...` is deliberately not set. It pins the session to a single
+            # language, which would break the Sinhala, Tamil and English switching the
+            # instructions ask for. Left unset, the model detects the language it is
+            # spoken to in and can change mid conversation.
             # Note: `enable_affective_dialog` and `proactivity` are only available on the
             # 2.5 native audio models, not on this one.
         ),
