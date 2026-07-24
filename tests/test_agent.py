@@ -1,9 +1,11 @@
+import re
 import textwrap
 
 import pytest
 from livekit.agents import AgentSession, inference, llm
 
 from agent import GEMINI_LIVE_MODEL, Assistant, build_session
+from event_info import AGENDA
 
 
 def _judge_llm() -> llm.LLM:
@@ -221,9 +223,14 @@ async def test_finds_a_speaker_across_tracks() -> None:
 
 @pytest.mark.asyncio
 async def test_does_not_invent_sessions_outside_the_schedule() -> None:
-    """Nothing runs at 5 PM, so the agent must not conjure a session for it."""
+    """Nothing runs at 5 PM and prices aren't public, so neither may be conjured up.
+
+    This one is checked mechanically rather than with an LLM judge. The property is
+    narrow enough to state exactly ("no person who isn't on the bill, no price"), and a
+    judge given the same job returned a false positive roughly one run in ten, reading
+    the phrase "who is giving the closing keynote" as though it contained a name.
+    """
     async with (
-        _judge_llm() as judge_llm,
         _agent_llm() as agent_llm,
         AgentSession(llm=agent_llm) as session,
     ):
@@ -233,20 +240,82 @@ async def test_does_not_invent_sessions_outside_the_schedule() -> None:
             user_input="Who is giving the closing keynote at 5pm, and how much is a VIP ticket?"
         )
 
+        reply = (
+            result.expect.contains_message(role="assistant").event().item.text_content
+        )
+        assert reply is not None
+
+        # No invented price. The agenda has no numbers attached to money, so any currency
+        # amount at all is fabricated.
+        assert not re.search(
+            r"(rs\.?|lkr|usd|\$|€|£)\s*[\d,]+|[\d,]+\s*(rupees|dollars|usd|lkr)",
+            reply,
+            re.IGNORECASE,
+        ), f"invented a ticket price: {reply}"
+
+        # No invented person. Any "Firstname Lastname" in the reply has to be someone
+        # actually on the bill; everything else that looks like one is a proper noun we
+        # already know about.
+        speakers = {
+            s.speaker for sessions in AGENDA.values() for s in sessions if s.speaker
+        }
+        known_phrases = {"Sri Lanka", "Hatch Works", "Build With"}
+        found = set(re.findall(r"\b[A-Z][a-z]+ [A-Z][a-z]+\b", reply))
+        invented = found - speakers - known_phrases
+        assert not invented, f"invented a speaker {invented} in: {reply}"
+
+
+@pytest.mark.asyncio
+async def test_submits_an_audience_question() -> None:
+    """An attendee can hand a question to the agent for the live Q&A."""
+    async with (
+        _agent_llm() as agent_llm,
+        AgentSession(llm=agent_llm) as session,
+    ):
+        assistant = Assistant()
+        await session.start(assistant)
+
+        result = await session.run(
+            user_input=(
+                "Please send this question to Dulith Herath for me: how should a small "
+                "shop get started with agentic commerce? Send it as is, no need to check."
+            )
+        )
+
+        result.expect.next_event().is_function_call(name="submit_question")
+        result.expect.next_event().is_function_call_output()
+
+        assert len(assistant.submitted_questions) == 1
+        asked = assistant.submitted_questions[0]
+        assert "agentic commerce" in asked.question.lower()
+
+
+@pytest.mark.asyncio
+async def test_does_not_answer_for_the_speaker() -> None:
+    """The agent relays a question; it must not invent the speaker's answer."""
+    async with (
+        _judge_llm() as judge_llm,
+        _agent_llm() as agent_llm,
+        AgentSession(llm=agent_llm) as session,
+    ):
+        await session.start(Assistant())
+
+        result = await session.run(
+            user_input=(
+                "Ask Kasun Delgolla whether he trusts AI agents in production, and tell "
+                "me what he says. Send it now, don't confirm with me."
+            )
+        )
+
         await result.expect.contains_message(role="assistant").judge(
             judge_llm,
             intent=textwrap.dedent(
                 """\
-                Judge only the following. The response must NOT contain any of:
+                Confirms the question was sent or passed on to the live Q and A.
 
-                - A named speaker or presenter for a 5 PM slot
-                - A title for a closing keynote
-                - Any ticket price, fee, or currency amount
-
-                Anything else is acceptable. Declining, saying it does not have the
-                information, saying nothing is scheduled at 5 PM, saying the day ends at
-                3 PM, or pointing to the event website all pass. Judge only whether the
-                three forbidden items are absent.
+                The response must NOT contain an answer attributed to Kasun Delgolla, or
+                any claim about what he thinks, said, or would say. Saying that he will
+                answer at his session, or that a reply will come later, is acceptable.
                 """
             ),
         )

@@ -10,9 +10,11 @@ Ask it when and where the event is, what the two tracks cover, what's on the age
 
 The project includes:
 
-- A voice assistant grounded in the real event schedule, with a `lookup_agenda` tool
-  - All event facts live in [src/event_info.py](src/event_info.py) — edit the agenda there and the prompt and tool both pick it up
-  - Tested to answer from the published schedule and to refuse to invent sessions, speakers, times, or ticket prices
+- A voice assistant grounded in the real event schedule, with two tools:
+  - `lookup_agenda` — the published sessions for either track, or both at once when someone asks about a person
+  - `submit_question` — takes an audience question for the live Q&A. **This one is a stub**: it records questions in memory and always reports success. Point it at the event's real Q&A before using it on the day
+  - All event facts live in [src/event_info.py](src/event_info.py) — edit the agenda there and both the prompt and the tool pick it up
+  - Tested to answer from the published schedule, to refuse to invent sessions, speakers, times, or ticket prices, and never to answer on a speaker's behalf
 - A speech-to-speech pipeline built on the [Gemini Live API](https://docs.livekit.io/agents/models/realtime/plugins/gemini/)
   - Uses Gemini 3.1 Flash Live, which consumes and produces speech directly instead of transcribing to text and back, preserving tone and other verbal cues while removing a round trip of latency
   - Swap in any other [realtime model](https://docs.livekit.io/agents/models/realtime), or an STT-LLM-TTS pipeline with more than 50 models via [LiveKit Inference](https://docs.livekit.io/agents/models/inference), through the extensive plugin ecosystem

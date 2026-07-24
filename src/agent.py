@@ -1,5 +1,6 @@
 import logging
 import textwrap
+from dataclasses import dataclass
 
 from dotenv import load_dotenv
 from livekit.agents import (
@@ -32,8 +33,21 @@ logger = logging.getLogger("agent")
 load_dotenv(".env.local")
 
 
+@dataclass(frozen=True)
+class AudienceQuestion:
+    """A question an attendee asked the agent to pass on to a speaker."""
+
+    question: str
+    addressed_to: str | None = None
+
+
 class Assistant(Agent):
     def __init__(self) -> None:
+        # Questions taken during the session. This is a stub: a real deployment would
+        # post these to the live Q&A on the event site instead of keeping them in memory,
+        # so they survive the agent process and reach the person on stage.
+        self.submitted_questions: list[AudienceQuestion] = []
+
         super().__init__(
             # The model powering this agent is configured on the AgentSession in `build_session`
             # below, so that tests can substitute a text-only LLM. See `tests/test_agent.py`.
@@ -63,6 +77,15 @@ class Assistant(Agent):
                 - For any question about sessions, talks, times, or who is speaking, call the lookup_agenda tool and answer only from what it returns.
                 - Pass the track the user named. If they did not name one, or they asked about a person, pass an empty string and you will get both tracks.
                 - The agenda is long. Answer the question that was asked rather than reading the whole schedule aloud. If they want everything, offer one track at a time.
+
+                # Taking questions for the live Q and A
+
+                Attendees can send a question to the speakers through you.
+
+                - When someone wants to ask a speaker or a panel something, call submit_question with their question.
+                - Pass the speaker or session name only if they named one. Do not ask them to pick a session if they did not bring it up.
+                - Read the question back in your own words before sending it, and send it once they confirm.
+                - Confirm it went through. Never claim a speaker has answered, and do not invent an answer on their behalf.
 
                 # What is not announced
 
@@ -122,6 +145,40 @@ class Assistant(Agent):
         logger.info(f"Looking up agenda for track: {track}")
 
         return event_info.agenda_for(track)
+
+    @function_tool
+    async def submit_question(
+        self, context: RunContext, question: str, addressed_to: str = ""
+    ) -> str:
+        """Send an audience question to the live Q&A so a speaker can answer it on stage.
+
+        Use this when someone wants to ask a speaker or a panel something, rather than
+        asking you for a fact about the event. Confirm the wording with them first.
+
+        This does not produce an answer. Tell the user the question was sent, and never
+        speak for a speaker or guess at how they would reply.
+
+        Args:
+            question: The question to send, in the attendee's own words.
+            addressed_to: The speaker, session, or panel it is meant for. Pass an empty
+                string if the attendee did not name one.
+        """
+        asked = AudienceQuestion(question=question, addressed_to=addressed_to or None)
+        self.submitted_questions.append(asked)
+
+        logger.info(
+            "audience question submitted",
+            extra={"question": question, "addressed_to": addressed_to or "unassigned"},
+        )
+
+        # A real implementation would post to the event's live Q&A here and surface a
+        # failure to the user. The stub always succeeds.
+        target = f" for {addressed_to}" if addressed_to else ""
+        return (
+            f"Question sent to the live Q and A{target}. It is number "
+            f"{len(self.submitted_questions)} taken in this conversation. Tell the user it "
+            "was sent, and do not answer it on the speaker's behalf."
+        )
 
 
 server = AgentServer()
